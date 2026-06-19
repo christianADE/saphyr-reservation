@@ -20,6 +20,8 @@ const initialForm = {
   dateNaissance: "",
   numeroPasseport: "",
   dateExpirationPasseport: "",
+  parcoursRetour: "",
+  dateRetour: "",
 };
 
 const PlaneIcon = () => (
@@ -73,6 +75,7 @@ const inputStyle = {
 
 function App() {
   const [form, setForm] = useState(initialForm);
+  const [tripType, setTripType] = useState("oneway");
   const [submitted, setSubmitted] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState("");
@@ -86,17 +89,24 @@ function App() {
     setIsLoading(true);
     setError("");
 
+    const payload = { ...form };
+    if (tripType === "oneway") {
+      delete payload.parcoursRetour;
+      delete payload.dateRetour;
+    }
+
     try {
       const res = await fetch("/api/reservation", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(form),
+        body: JSON.stringify(payload),
       });
 
       if (!res.ok) throw new Error("Erreur");
 
       setSubmitted(true);
       setForm(initialForm);
+      setTripType("oneway");
     } catch {
       setError("Une erreur est survenue. Veuillez reessayer.");
     } finally {
@@ -264,6 +274,18 @@ function App() {
                   </div>
 
                   <div style={{ marginBottom: 24 }}>
+                    <SectionTitle>Type de voyage</SectionTitle>
+                    <div style={{ display: "flex", gap: 20 }}>
+                      <label style={{ display: "flex", alignItems: "center", gap: 8, cursor: "pointer" }}>
+                        <input type="radio" name="tripType" value="oneway" checked={tripType === "oneway"} onChange={(e) => setTripType(e.target.value)} /> Aller simple
+                      </label>
+                      <label style={{ display: "flex", alignItems: "center", gap: 8, cursor: "pointer" }}>
+                        <input type="radio" name="tripType" value="roundtrip" checked={tripType === "roundtrip"} onChange={(e) => setTripType(e.target.value)} /> Aller-retour
+                      </label>
+                    </div>
+                  </div>
+
+                  <div style={{ marginBottom: 24 }}>
                     <SectionTitle>Details du vol</SectionTitle>
                     <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 16 }}>
                       <div>
@@ -275,6 +297,18 @@ function App() {
                         <input type="date" name="dateVol" value={form.dateVol} onChange={handleChange} required min={new Date().toISOString().split("T")[0]} style={{ ...inputStyle, width: "100%" }} />
                       </div>
                     </div>
+                    {tripType === "roundtrip" && (
+                      <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 16, marginTop: 16 }}>
+                        <div>
+                          <FieldLabel>Parcours retour *</FieldLabel>
+                          <input type="text" name="parcoursRetour" value={form.parcoursRetour} onChange={handleChange} placeholder="Ex : Paris - Lomé" required style={{ ...inputStyle, width: "100%" }} />
+                        </div>
+                        <div>
+                          <FieldLabel>Date du retour *</FieldLabel>
+                          <input type="date" name="dateRetour" value={form.dateRetour} onChange={handleChange} required min={form.dateVol || new Date().toISOString().split("T")[0]} style={{ ...inputStyle, width: "100%" }} />
+                        </div>
+                      </div>
+                    )}
                   </div>
 
                   {error && (

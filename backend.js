@@ -13,7 +13,7 @@ app.use(express.json());
 // Route API d'abord
 app.post('/api/reservation', async (req, res) => {
   try {
-    const { nom, prenom, parcours, dateVol, telephone, email, dateNaissance, numeroPasseport, dateExpirationPasseport } = req.body;
+    const { nom, prenom, parcours, dateVol, telephone, email, dateNaissance, numeroPasseport, dateExpirationPasseport, parcoursRetour, dateRetour } = req.body;
 
     const transport = nodemailer.createTransport({
       host: process.env.SMTP_HOST || 'smtp.ethereal.email',
@@ -60,6 +60,10 @@ app.post('/api/reservation', async (req, res) => {
           <table style="width: 100%; border-collapse: collapse; margin-bottom: 24px;">
             <tr><td style="padding: 8px 0; color: #666; width: 40%;">Parcours</td><td style="padding: 8px 0; font-weight: 600; color: #222;">${parcours}</td></tr>
             <tr><td style="padding: 8px 0; color: #666;">Date du vol</td><td style="padding: 8px 0; font-weight: 600; color: #222;">${dateVol}</td></tr>
+            ${parcoursRetour ? `
+              <tr><td style="padding: 8px 0; color: #666; width: 40%;">Parcours retour</td><td style="padding: 8px 0; font-weight: 600; color: #222;">${parcoursRetour}</td></tr>
+              <tr><td style="padding: 8px 0; color: #666;">Date du retour</td><td style="padding: 8px 0; font-weight: 600; color: #222;">${dateRetour}</td></tr>
+            ` : ''}
           </table>
         </div>
 
