@@ -350,14 +350,14 @@ function App() {
         <div style={{ maxWidth: 1200, margin: "0 auto" }}>
           <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "32px", marginBottom: "24px" }}>
             <div>
-              <h4 style={{ color: COLORS.orange, marginBottom: "12px", fontSize: "1.1rem" }}>Lomé - Togo</h4>
-              <p style={{ margin: "4px 0" }}>En face de UTB Avenou</p>
+              <h4 style={{ color: COLORS.orange, marginBottom: "12px", fontSize: "1.1rem" }}>Lomé, Togo</h4>
+              <p style={{ margin: "4px 0" }}>Avenou, en face de la banque UTB</p>
               <p style={{ margin: "4px 0" }}>+228 9287 8585</p>
-              <p style={{ margin: "4px 0" }}>+228 9287 8484</p>
             </div>
             <div>
-              <h4 style={{ color: COLORS.orange, marginBottom: "12px", fontSize: "1.1rem" }}>Abidjan - Côte d'Ivoire</h4>
-              <p style={{ margin: "4px 0" }}>+225 05 76 80 08 08</p>
+              <h4 style={{ color: COLORS.orange, marginBottom: "12px", fontSize: "1.1rem" }}>Abidjan, Côte d'Ivoire</h4>
+              <p style={{ margin: "4px 0" }}>Cocody, Riviera Palmeraie (Rond-point St-Viateur)</p>
+              <p style={{ margin: "4px 0" }}>+225 05 45 55 28 28</p>
             </div>
           </div>
           <div style={{ textAlign: "center", borderTop: "1px solid rgba(255,255,255,0.2)", paddingTop: "24px" }}>

@@ -124,9 +124,9 @@ Pour l'envoi d'email, configurez ces variables dans `.env` :
 
 ## Informations de contact
 
-- Lomé, Togo : En face de UTB Avenou
-- Abidjan, Côte d'Ivoire
-- Téléphone : +228 9287 8585 / +228 9287 8484 / +225 05 76 80 08 08
+- Lomé, Togo : Avenou, en face de la banque UTB
+- Abidjan, Côte d'Ivoire : Cocody, Riviera Palmeraie (Rond-point St-Viateur)
+- Téléphone : +228 9287 8585 / +225 05 45 55 28 28
 - Email : contact@saphyrtours.africa
 
 ---
