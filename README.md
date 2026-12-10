@@ -114,13 +114,15 @@ docker rm saphyr-app
 
 Les emails envoyés seront visibles sur la page "Messages" de votre compte Ethereal !
 
-### Pour un usage en production
-Pour l'envoi d'email, configurez ces variables dans `.env` :
-- `SMTP_HOST` : hôte SMTP (ex: `smtp.gmail.com`, `smtp.sendgrid.net`)
-- `SMTP_PORT` : port SMTP (ex: `587`)
-- `SMTP_USER` : votre email
-- `SMTP_PASS` : votre mot de passe SMTP (pour Gmail, utilisez un "App Password")
-- `MAIL_RECIPIENT` : email qui recevra les réservations
+### Pour un usage en production (Mailu)
+Pour l'envoi d'email avec votre compte professionnel Mailu (`noreply@saphyrtours.africa`), configurez ces variables dans `.env` :
+- `SMTP_HOST` : hôte du serveur Mailu (ex: `mail.saphyrtours.africa`)
+- `SMTP_PORT` : `465` (SSL/TLS, recommandé) ou `587` (STARTTLS) — *(ne pas utiliser le port IMAP 993 qui sert uniquement à la réception)*
+- `SMTP_USER` : `noreply@saphyrtours.africa`
+- `SMTP_PASS` : mot de passe du compte Mailu
+- `MAIL_FROM_NAME` : nom affiché de l'expéditeur (ex: `Saphyr Tours Africa`)
+- `MAIL_FROM_EMAIL` : adresse d'expéditeur (ex: `noreply@saphyrtours.africa`)
+- `MAIL_RECIPIENT` : email qui recevra les réservations (ex: `reservation@saphyrtours.africa`)
 
 ## Informations de contact
 
