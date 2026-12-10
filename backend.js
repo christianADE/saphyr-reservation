@@ -23,8 +23,53 @@ function getMissingEnv() {
 
 const PORT = Number(process.env.PORT);
 
+app.set('trust proxy', 1);
 app.use(cors());
-app.use(express.json());
+app.use(express.json({ limit: '16kb' }));
+
+// ==================== ANTI-BOT & SÉCURITÉ ====================
+const RATE_LIMIT_WINDOW_MS = 15 * 60 * 1000; // 15 minutes
+const RATE_LIMIT_MAX = 5; // max 5 réservations / 15 min par IP
+const MIN_FILL_TIME_MS = 3000; // un humain met au moins 3 secondes
+const ipRequests = new Map();
+
+function isRateLimited(ip) {
+  const now = Date.now();
+  const timestamps = (ipRequests.get(ip) || []).filter((t) => now - t < RATE_LIMIT_WINDOW_MS);
+  if (timestamps.length >= RATE_LIMIT_MAX) {
+    ipRequests.set(ip, timestamps);
+    return true;
+  }
+  timestamps.push(now);
+  ipRequests.set(ip, timestamps);
+  return false;
+}
+
+// Nettoyage périodique de la mémoire des IPs
+setInterval(() => {
+  const now = Date.now();
+  for (const [ip, timestamps] of ipRequests.entries()) {
+    const fresh = timestamps.filter((t) => now - t < RATE_LIMIT_WINDOW_MS);
+    if (fresh.length === 0) ipRequests.delete(ip);
+    else ipRequests.set(ip, fresh);
+  }
+}, RATE_LIMIT_WINDOW_MS).unref();
+
+function escapeHtml(value) {
+  return String(value ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
+function cleanHeader(value) {
+  return String(value ?? '').replace(/[\r\n]+/g, ' ').trim();
+}
+
+const URL_PATTERN = /(https?:\/\/|www\.|<a\s|\[url=)/i;
+const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 
 function createMailTransporter() {
   const port = Number(process.env.SMTP_PORT);
@@ -56,12 +101,77 @@ app.post('/api/reservation', async (req, res) => {
       throw new Error(`Variables manquantes dans .env : ${missing.join(', ')}`);
     }
 
-    const { nom, prenom, parcours, dateVol, telephone, email, dateNaissance, numeroPasseport, dateExpirationPasseport, parcoursRetour, dateRetour } = req.body;
+    const clientIp = req.ip || req.socket.remoteAddress || 'unknown';
+    const {
+      nom,
+      prenom,
+      parcours,
+      dateVol,
+      telephone,
+      email,
+      dateNaissance,
+      numeroPasseport,
+      dateExpirationPasseport,
+      parcoursRetour,
+      dateRetour,
+      website,
+      _loadedAt,
+    } = req.body || {};
+
+    // 1. Honeypot : si rempli, c'est un bot -> faux succès silencieux sans envoyer de mail
+    if (website && String(website).trim() !== '') {
+      console.warn(`[ANTI-BOT] Honeypot déclenché depuis ${clientIp}`);
+      return res.status(201).json({ success: true, message: 'Réservation envoyée par email avec succès' });
+    }
+
+    // 2. Délai minimum humain (soumission < 3s ou timestamp absent/invalide)
+    const loadedAt = Number(_loadedAt);
+    const elapsed = Date.now() - loadedAt;
+    if (!loadedAt || Number.isNaN(loadedAt) || elapsed < MIN_FILL_TIME_MS || elapsed > 24 * 60 * 60 * 1000) {
+      console.warn(`[ANTI-BOT] Soumission trop rapide ou invalide (${elapsed}ms) depuis ${clientIp}`);
+      return res.status(201).json({ success: true, message: 'Réservation envoyée par email avec succès' });
+    }
+
+    // 3. Limitation de fréquence par IP
+    if (isRateLimited(clientIp)) {
+      console.warn(`[ANTI-BOT] Rate limit atteint pour ${clientIp}`);
+      return res.status(429).json({ error: 'Trop de demandes. Veuillez réessayer dans quelques minutes.' });
+    }
+
+    // 4. Validation basique & blocage des liens spam dans les champs texte
+    const requiredFields = [nom, prenom, parcours, dateVol, telephone, email, dateNaissance, numeroPasseport, dateExpirationPasseport];
+    if (requiredFields.some((v) => !v || String(v).trim() === '')) {
+      return res.status(400).json({ error: 'Tous les champs obligatoires doivent être renseignés.' });
+    }
+
+    if (!EMAIL_PATTERN.test(String(email).trim())) {
+      return res.status(400).json({ error: 'Adresse e-mail invalide.' });
+    }
+
+    const textFields = [nom, prenom, parcours, parcoursRetour, telephone, numeroPasseport].filter(Boolean);
+    if (textFields.some((v) => String(v).length > 150 || URL_PATTERN.test(String(v)))) {
+      console.warn(`[ANTI-BOT] Contenu suspect/URL bloqué depuis ${clientIp}`);
+      return res.status(201).json({ success: true, message: 'Réservation envoyée par email avec succès' });
+    }
 
     const transport = createMailTransporter();
     const fromName = process.env.MAIL_FROM_NAME;
     const fromEmail = process.env.MAIL_FROM_EMAIL;
     const recipient = process.env.MAIL_RECIPIENT;
+
+    const safe = {
+      nom: escapeHtml(String(nom).trim()),
+      prenom: escapeHtml(String(prenom).trim()),
+      dateNaissance: escapeHtml(String(dateNaissance).trim()),
+      email: escapeHtml(String(email).trim()),
+      telephone: escapeHtml(String(telephone).trim()),
+      numeroPasseport: escapeHtml(String(numeroPasseport).trim()),
+      dateExpirationPasseport: escapeHtml(String(dateExpirationPasseport).trim()),
+      parcours: escapeHtml(String(parcours).trim()),
+      dateVol: escapeHtml(String(dateVol).trim()),
+      parcoursRetour: parcoursRetour ? escapeHtml(String(parcoursRetour).trim()) : '',
+      dateRetour: dateRetour ? escapeHtml(String(dateRetour).trim()) : '',
+    };
 
     const html = `
       <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto; border: 1px solid #e0e0e0; border-radius: 8px; overflow: hidden;">
@@ -75,30 +185,30 @@ app.post('/api/reservation', async (req, res) => {
             Informations personnelles
           </h2>
           <table style="width: 100%; border-collapse: collapse; margin-bottom: 24px;">
-            <tr><td style="padding: 8px 0; color: #666; width: 40%;">Nom</td><td style="padding: 8px 0; font-weight: 600; color: #222;">${nom}</td></tr>
-            <tr><td style="padding: 8px 0; color: #666;">Prénom</td><td style="padding: 8px 0; font-weight: 600; color: #222;">${prenom}</td></tr>
-            <tr><td style="padding: 8px 0; color: #666;">Date de naissance</td><td style="padding: 8px 0; font-weight: 600; color: #222;">${dateNaissance}</td></tr>
-            <tr><td style="padding: 8px 0; color: #666;">Email</td><td style="padding: 8px 0; font-weight: 600; color: #222;">${email}</td></tr>
-            <tr><td style="padding: 8px 0; color: #666;">Téléphone</td><td style="padding: 8px 0; font-weight: 600; color: #222;">${telephone}</td></tr>
+            <tr><td style="padding: 8px 0; color: #666; width: 40%;">Nom</td><td style="padding: 8px 0; font-weight: 600; color: #222;">${safe.nom}</td></tr>
+            <tr><td style="padding: 8px 0; color: #666;">Prénom</td><td style="padding: 8px 0; font-weight: 600; color: #222;">${safe.prenom}</td></tr>
+            <tr><td style="padding: 8px 0; color: #666;">Date de naissance</td><td style="padding: 8px 0; font-weight: 600; color: #222;">${safe.dateNaissance}</td></tr>
+            <tr><td style="padding: 8px 0; color: #666;">Email</td><td style="padding: 8px 0; font-weight: 600; color: #222;">${safe.email}</td></tr>
+            <tr><td style="padding: 8px 0; color: #666;">Téléphone</td><td style="padding: 8px 0; font-weight: 600; color: #222;">${safe.telephone}</td></tr>
           </table>
 
           <h2 style="color: #6B4BAA; border-bottom: 2px solid #F78524; padding-bottom: 8px; font-size: 1rem; text-transform: uppercase; letter-spacing: 1px;">
             Documents de voyage
           </h2>
           <table style="width: 100%; border-collapse: collapse; margin-bottom: 24px;">
-            <tr><td style="padding: 8px 0; color: #666; width: 40%;">Numéro de passeport</td><td style="padding: 8px 0; font-weight: 600; color: #222;">${numeroPasseport}</td></tr>
-            <tr><td style="padding: 8px 0; color: #666;">Date d'expiration</td><td style="padding: 8px 0; font-weight: 600; color: #222;">${dateExpirationPasseport}</td></tr>
+            <tr><td style="padding: 8px 0; color: #666; width: 40%;">Numéro de passeport</td><td style="padding: 8px 0; font-weight: 600; color: #222;">${safe.numeroPasseport}</td></tr>
+            <tr><td style="padding: 8px 0; color: #666;">Date d'expiration</td><td style="padding: 8px 0; font-weight: 600; color: #222;">${safe.dateExpirationPasseport}</td></tr>
           </table>
 
           <h2 style="color: #6B4BAA; border-bottom: 2px solid #F78524; padding-bottom: 8px; font-size: 1rem; text-transform: uppercase; letter-spacing: 1px;">
             Détails du vol
           </h2>
           <table style="width: 100%; border-collapse: collapse; margin-bottom: 24px;">
-            <tr><td style="padding: 8px 0; color: #666; width: 40%;">Parcours</td><td style="padding: 8px 0; font-weight: 600; color: #222;">${parcours}</td></tr>
-            <tr><td style="padding: 8px 0; color: #666;">Date du vol</td><td style="padding: 8px 0; font-weight: 600; color: #222;">${dateVol}</td></tr>
-            ${parcoursRetour ? `
-              <tr><td style="padding: 8px 0; color: #666; width: 40%;">Parcours retour</td><td style="padding: 8px 0; font-weight: 600; color: #222;">${parcoursRetour}</td></tr>
-              <tr><td style="padding: 8px 0; color: #666;">Date du retour</td><td style="padding: 8px 0; font-weight: 600; color: #222;">${dateRetour}</td></tr>
+            <tr><td style="padding: 8px 0; color: #666; width: 40%;">Parcours</td><td style="padding: 8px 0; font-weight: 600; color: #222;">${safe.parcours}</td></tr>
+            <tr><td style="padding: 8px 0; color: #666;">Date du vol</td><td style="padding: 8px 0; font-weight: 600; color: #222;">${safe.dateVol}</td></tr>
+            ${safe.parcoursRetour ? `
+              <tr><td style="padding: 8px 0; color: #666; width: 40%;">Parcours retour</td><td style="padding: 8px 0; font-weight: 600; color: #222;">${safe.parcoursRetour}</td></tr>
+              <tr><td style="padding: 8px 0; color: #666;">Date du retour</td><td style="padding: 8px 0; font-weight: 600; color: #222;">${safe.dateRetour}</td></tr>
             ` : ''}
           </table>
         </div>
@@ -120,8 +230,8 @@ app.post('/api/reservation', async (req, res) => {
     await transport.sendMail({
       from: { name: fromName, address: fromEmail },
       to: recipient,
-      replyTo: email ? { name: `${prenom} ${nom}`.trim(), address: email } : undefined,
-      subject: `Nouvelle réservation - ${prenom} ${nom} | ${parcours}`,
+      replyTo: { name: cleanHeader(`${prenom} ${nom}`), address: cleanHeader(email) },
+      subject: cleanHeader(`Nouvelle réservation - ${prenom} ${nom} | ${parcours}`),
       html,
     });
 

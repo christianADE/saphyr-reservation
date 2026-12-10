@@ -78,6 +78,8 @@ function App() {
   const [submitted, setSubmitted] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState("");
+  const [website, setWebsite] = useState("");
+  const [formLoadedAt, setFormLoadedAt] = useState(() => Date.now());
 
   const handleChange = (e) => {
     setForm({ ...form, [e.target.name]: e.target.value });
@@ -88,7 +90,11 @@ function App() {
     setIsLoading(true);
     setError("");
 
-    const payload = { ...form };
+    const payload = {
+      ...form,
+      website,
+      _loadedAt: formLoadedAt,
+    };
     if (tripType === "oneway") {
       delete payload.parcoursRetour;
       delete payload.dateRetour;
@@ -101,11 +107,17 @@ function App() {
         body: JSON.stringify(payload),
       });
 
+      if (res.status === 429) {
+        setError("Trop de tentatives détectées. Veuillez patienter quelques minutes avant de réessayer.");
+        return;
+      }
+
       if (!res.ok) throw new Error("Erreur");
 
       setSubmitted(true);
       setForm(initialForm);
       setTripType("oneway");
+      setWebsite("");
     } catch {
       setError("Une erreur est survenue. Veuillez réessayer.");
     } finally {
@@ -115,6 +127,7 @@ function App() {
 
   const handleNewReservation = () => {
     setSubmitted(false);
+    setFormLoadedAt(Date.now());
   };
 
   return (
@@ -246,6 +259,31 @@ function App() {
 
               <div style={{ padding: "28px" }}>
                 <form onSubmit={handleSubmit}>
+                  {/* Champ piège anti-bot invisible pour les humains */}
+                  <div
+                    aria-hidden="true"
+                    style={{
+                      position: "absolute",
+                      left: "-9999px",
+                      width: "1px",
+                      height: "1px",
+                      overflow: "hidden",
+                      opacity: 0,
+                      pointerEvents: "none",
+                    }}
+                  >
+                    <label htmlFor="website">Site web</label>
+                    <input
+                      id="website"
+                      type="text"
+                      name="website"
+                      value={website}
+                      onChange={(e) => setWebsite(e.target.value)}
+                      tabIndex={-1}
+                      autoComplete="new-password"
+                    />
+                  </div>
+
                   <div style={{ marginBottom: 24 }}>
                     <SectionTitle>Informations personnelles</SectionTitle>
                     <div className="form-grid-2">
